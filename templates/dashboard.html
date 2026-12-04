@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Central WhatsApp — Antunes Mineração Ltda</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Maven+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <img src="{{ url_for('static', filename='favicon.png') }}" alt="Antunes Mineração" />
+      <div class="topbar-title">
+        <strong>ANTUNES MINERAÇÃO — CENTRAL WHATSAPP</strong>
+        <span>(61) 3719-0170 • {{ schedule_text }}</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span class="badge {{ 'badge-ok' if meta_configured else 'badge-warn' }}">
+        Meta API: {{ 'Conectada' if meta_configured else 'Pendente' }}
+      </span>
+      <span class="badge {{ 'badge-ok' if gemini_configured else 'badge-warn' }}">
+        IA Gemini: {{ 'Ativa' if gemini_configured else 'Modo Fallback' }}
+      </span>
+      <span class="badge {{ 'badge-ok' if smtp_configured else 'badge-warn' }}">
+        Alerta E-mail: {{ 'Ativo' if smtp_configured else 'Opcional' }}
+      </span>
+      <a href="{{ url_for('simulator_page') }}" class="btn btn-outline btn-sm">Simulador de Teste</a>
+      <a href="{{ url_for('logout') }}" class="btn btn-outline btn-sm">Sair</a>
+    </div>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flash-wrap">
+        {% for cat, msg in messages %}
+          <div class="flash flash-{{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main class="page-wrap">
+    <!-- Indicadores rápidos -->
+    <section class="stats-grid">
+      <div class="stat-card {{ 'alert-card' if stats.pending_attention > 0 else '' }}">
+        <div class="stat-label">Aguardando retorno humano</div>
+        <div class="stat-value">{{ stats.pending_attention }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Novas solicitações</div>
+        <div class="stat-value">{{ stats.new_requests }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Conversas hoje</div>
+        <div class="stat-value">{{ stats.today_convs }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total ativas</div>
+        <div class="stat-value">{{ stats.total_active }}</div>
+      </div>
+    </section>
+
+    <section class="inbox-layout">
+      <!-- Lista de conversas -->
+      <aside class="panel-card">
+        <div class="panel-header">
+          <h2>Solicitações e Conversas</h2>
+          <a href="{{ url_for('dashboard') }}" class="btn btn-outline btn-sm">Atualizar</a>
+        </div>
+
+        <div class="filter-bar">
+          <a href="{{ url_for('dashboard') }}" class="filter-pill {{ 'active' if not status_filter else '' }}">Todas</a>
+          {% for key, label in statuses.items() %}
+            <a href="{{ url_for('dashboard', status=key) }}" class="filter-pill {{ 'active' if status_filter == key else '' }}">{{ label }}</a>
+          {% endfor %}
+        </div>
+
+        <div class="conv-list">
+          {% if conversations %}
+            {% for c in conversations %}
+              <a
+                href="{{ url_for('dashboard', id=c.id, status=status_filter) }}"
+                class="conv-item {{ 'active' if selected_conv and selected_conv.id == c.id else '' }}"
+              >
+                <div class="conv-top">
+                  <span class="conv-name">{{ c.lead_nome or c.contact_name or ('+' ~ c.phone) }}</span>
+                  <span class="conv-time">{{ c.updated_at[5:16] }}</span>
+                </div>
+                <p class="conv-preview">{{ c.last_message or 'Sem mensagens' }}</p>
+                <div class="conv-tags">
+                  {% if c.needs_attention %}
+                    <span class="badge badge-danger">Aguardando vendedor</span>
+                  {% endif %}
+                  <span class="badge {{ 'badge-olive' if c.mode == 'ai' else 'badge-warn' }}">
+                    {{ 'IA Ativa' if c.mode == 'ai' else 'Humano' }}
+                  </span>
+                  {% if c.lead_quantidade_ton %}
+                    <span class="badge badge-ok">{{ c.lead_quantidade_ton }}</span>
+                  {% endif %}
+                </div>
+              </a>
+            {% endfor %}
+          {% else %}
+            <div class="empty-state">
+              Nenhuma conversa registrada ainda.<br /><br />
+              <a href="{{ url_for('simulator_page') }}" class="btn btn-primary btn-sm">Testar no Simulador</a>
+            </div>
+          {% endif %}
+        </div>
+      </aside>
+
+      <!-- Janela de conversa -->
+      <div class="panel-card">
+        {% if selected_conv %}
+          <div class="panel-header">
+            <div>
+              <h2>{{ selected_conv.lead_nome or selected_conv.contact_name or 'Cliente' }}</h2>
+              <small style="color: var(--ink-muted);">+{{ selected_conv.phone }} {% if selected_conv.lead_empresa %}• {{ selected_conv.lead_empresa }}{% endif %}</small>
+            </div>
+            <div style="display:flex; gap:0.45rem; align-items:center;">
+              <form method="post" action="{{ url_for('toggle_mode', conversation_id=selected_conv.id) }}">
+                {% if selected_conv.mode == 'ai' %}
+                  <input type="hidden" name="mode" value="human" />
+                  <button type="submit" class="btn btn-outline btn-sm">Pausar IA (Assumir)</button>
+                {% else %}
+                  <input type="hidden" name="mode" value="ai" />
+                  <button type="submit" class="btn btn-primary btn-sm">Reativar IA</button>
+                {% endif %}
+              </form>
+              <a href="https://wa.me/{{ selected_conv.phone }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">WhatsApp Direto</a>
+            </div>
+          </div>
+
+          <div class="chat-messages" id="chat-messages">
+            {% for m in selected_messages %}
+              <div class="msg-bubble {{ 'msg-in' if m.direction == 'in' else ('msg-out-ai' if m.sender_type == 'ai' else 'msg-out-human') }}">
+                {{ m.body }}
+                <span class="msg-meta">
+                  {{ 'Cliente' if m.direction == 'in' else ('Assistente IA' if m.sender_type == 'ai' else 'Equipe Antunes') }} • {{ m.created_at[5:16] }}
+                </span>
+              </div>
+            {% endfor %}
+          </div>
+
+          <form method="post" action="{{ url_for('reply_conversation', conversation_id=selected_conv.id) }}" class="reply-form">
+            <div class="quick-replies">
+              <button type="button" class="btn btn-outline btn-sm" onclick="fillReply('Olá! Aqui é da equipe comercial da Antunes Mineração. Recebi sua solicitação de areia média e já estou preparando sua cotação em toneladas.')">Saudação Comercial</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="fillReply('Por exigência da ANM (Agência Nacional de Mineração), trabalhamos exclusivamente por tonelada (ton.). Posso preparar sua cotação considerando esse volume em toneladas?')">Explicar Regra ANM</button>
+              {% if plant_maps_url %}
+                <button type="button" class="btn btn-outline btn-sm" onclick="fillReply('Segue a localização exata da nossa planta em Padre Bernardo – GO: {{ plant_maps_url }}')">Enviar Localização</button>
+              {% endif %}
+            </div>
+            <textarea id="reply-textarea" name="message" placeholder="Digite sua resposta para o cliente (ao enviar, a IA pausa automaticamente nesta conversa)..." required></textarea>
+            <div class="reply-bar">
+              <small style="color: var(--ink-muted);">Respostas dentro de 24h da última mensagem do cliente são gratuitas na API da Meta.</small>
+              <button type="submit" class="btn btn-primary">Enviar resposta</button>
+            </div>
+          </form>
+        {% else %}
+          <div class="empty-state">Selecione uma conversa à esquerda ou teste o assistente no Simulador.</div>
+        {% endif %}
+      </div>
+
+      <!-- Ficha do Lead / Cotação -->
+      <aside class="panel-card">
+        <div class="panel-header">
+          <h3>Ficha da Solicitação</h3>
+        </div>
+
+        {% if selected_conv %}
+          <div class="lead-body">
+            {% if selected_conv.handoff_reason %}
+              <div class="flash flash-info" style="margin-bottom:0.9rem; font-size:0.82rem;">
+                <strong>Motivo do aviso:</strong> {{ selected_conv.handoff_reason }}
+              </div>
+            {% endif %}
+
+            <form method="post" action="{{ url_for('update_status', conversation_id=selected_conv.id) }}" class="status-form" style="margin-bottom:1rem;">
+              <label style="display:block;font-size:0.74rem;font-weight:700;text-transform:uppercase;color:var(--ink-muted);margin-bottom:0.3rem;">Status da Solicitação</label>
+              <select name="status">
+                {% for key, label in statuses.items() %}
+                  <option value="{{ key }}" {{ 'selected' if selected_conv.status == key else '' }}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Atualizar status</button>
+            </form>
+
+            <div class="lead-field"><label>Nome</label><span>{{ selected_conv.lead_nome or selected_conv.contact_name or '—' }}</span></div>
+            <div class="lead-field"><label>Empresa</label><span>{{ selected_conv.lead_empresa or '—' }}</span></div>
+            <div class="lead-field"><label>Segmento</label><span>{{ selected_conv.lead_segmento or '—' }}</span></div>
+            <div class="lead-field"><label>Quantidade (ton.)</label><span>{{ selected_conv.lead_quantidade_ton or '—' }}</span></div>
+            <div class="lead-field"><label>Modalidade</label><span>{{ selected_conv.lead_modalidade or '—' }}</span></div>
+            <div class="lead-field"><label>Cidade / Destino</label><span>{{ selected_conv.lead_cidade or '—' }}</span></div>
+            <div class="lead-field"><label>Prazo desejado</label><span>{{ selected_conv.lead_prazo or '—' }}</span></div>
+            <div class="lead-field"><label>Observações</label><span>{{ selected_conv.lead_observacoes or '—' }}</span></div>
+          </div>
+        {% else %}
+          <div class="empty-state">Os dados extraídos automaticamente pela IA aparecerão aqui.</div>
+        {% endif %}
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const chatBox = document.getElementById('chat-messages');
+    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+    function fillReply(text) {
+      const ta = document.getElementById('reply-textarea');
+      if (ta) { ta.value = text; ta.focus(); }
+    }
+  </script>
+</body>
+</html>

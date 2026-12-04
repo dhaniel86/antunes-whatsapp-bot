@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador WhatsApp — Antunes Mineração</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Maven+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <img src="{{ url_for('static', filename='favicon.png') }}" alt="Antunes Mineração" />
+      <div class="topbar-title">
+        <strong>SIMULADOR DE ATENDIMENTO — ANTUNES MINERAÇÃO</strong>
+        <span>Teste o comportamento da IA antes mesmo de conectar a Meta • {{ schedule_text }}</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span class="badge {{ 'badge-ok' if gemini_configured else 'badge-warn' }}">
+        IA Gemini: {{ 'Ativa' if gemini_configured else 'Fallback local (configure GEMINI_API_KEY)' }}
+      </span>
+      <a href="{{ url_for('dashboard') }}" class="btn btn-primary btn-sm">Voltar para o Painel</a>
+    </div>
+  </header>
+
+  <main class="page-wrap" style="max-width: 820px;">
+    <div class="panel-card">
+      <div class="panel-header">
+        <h2>Simular conversa de um cliente</h2>
+        <div style="display:flex; gap:0.5rem;">
+          <input id="sim-phone" value="5561999990001" style="padding:0.35rem 0.6rem;border:1px solid var(--border);border-radius:6px;width:150px;" title="Telefone simulado" />
+          <input id="sim-name" value="João (Construtora Teste)" style="padding:0.35rem 0.6rem;border:1px solid var(--border);border-radius:6px;width:185px;" title="Nome do contato" />
+        </div>
+      </div>
+
+      <div class="chat-messages" id="sim-chat">
+        <div class="msg-bubble msg-out-ai">
+          Digite abaixo como se fosse um cliente (ex.: "Bom dia, qual o valor de 30 m³ de areia média entregue em Brasília?") para testar a regra da ANM, bloqueio de preço e coleta de cotação!
+        </div>
+      </div>
+
+      <form id="sim-form" class="reply-form">
+        <div class="quick-replies">
+          <button type="button" class="btn btn-outline btn-sm" onclick="sendPreset('Bom dia! Qual o preço de 40 m3 de areia média para entrega em Brasília?')">Testar m³ + preço</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="sendPreset('Sou Carlos da Concreteira Planalto, preciso de 120 toneladas de areia média para retirada na sexta-feira.')">Testar cotação completa</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="sendPreset('Vocês trabalham com brita 1 também?')">Testar outro produto</button>
+        </div>
+        <div style="display:flex; gap:0.6rem;">
+          <input id="sim-input" type="text" placeholder="Escreva a mensagem do cliente..." style="flex:1;padding:0.7rem 0.9rem;border:1px solid var(--border);border-radius:8px;font-family:inherit;" required />
+          <button type="submit" class="btn btn-primary">Enviar</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const chat = document.getElementById('sim-chat');
+    const form = document.getElementById('sim-form');
+    const input = document.getElementById('sim-input');
+
+    function appendBubble(text, cls, meta) {
+      const div = document.createElement('div');
+      div.className = 'msg-bubble ' + cls;
+      div.textContent = text;
+      if (meta) {
+        const span = document.createElement('span');
+        span.className = 'msg-meta';
+        span.textContent = meta;
+        div.appendChild(span);
+      }
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    function sendPreset(text) {
+      input.value = text;
+      form.dispatchEvent(new Event('submit'));
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      input.value = '';
+      appendBubble(message, 'msg-in', 'Cliente simulado');
+
+      try {
+        const res = await fetch('/api/simulate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: document.getElementById('sim-phone').value,
+            contact_name: document.getElementById('sim-name').value,
+            message
+          })
+        });
+        const data = await res.json();
+        if (data.reply) {
+          const tag = data.ready_for_handoff ? 'Assistente IA • ENCAMINHADO PARA VENDEDOR' : 'Assistente IA';
+          appendBubble(data.reply, 'msg-out-ai', tag);
+        } else if (data.mode === 'human') {
+          appendBubble('[IA pausada porque esta conversa está em modo humano no Painel]', 'msg-out-human', 'Sistema');
+        }
+      } catch (err) {
+        appendBubble('Erro ao simular: ' + err, 'msg-out-human', 'Erro');
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acesso — Central WhatsApp | Antunes Mineração</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Maven+Pro:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <img src="{{ url_for('static', filename='logo-olive.png') }}" alt="Antunes Mineração" />
+    <h1>Central de Atendimento WhatsApp</h1>
+    <p>Painel comercial — (61) 3719-0170</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="post">
+      <input type="password" name="password" placeholder="Senha de acesso" required autofocus />
+      <button type="submit" class="btn btn-primary">Entrar no Painel</button>
+    </form>
+  </div>
+</body>
+</html>
